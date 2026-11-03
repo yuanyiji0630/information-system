@@ -272,6 +272,14 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
 /* 年份/进度列完整展示 */
 .td-year{white-space:nowrap;min-width:50px;}
 .td-progress{white-space:nowrap;}
+/* 模板库模块 */
+.tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:14px 4px;}
+.tpl-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;cursor:pointer;transition:all var(--transition-fast);box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:8px;min-height:120px;}
+.tpl-card:hover{box-shadow:var(--shadow-md);border-color:var(--border-hover);transform:translateY(-2px);}
+.tpl-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.tpl-cat{font-size:11px;font-weight:600;color:var(--primary);background:var(--primary-light);padding:2px 10px;border-radius:20px;}
+.tpl-title{font-size:14px;font-weight:700;color:var(--text);}
+.tpl-content{font-size:12px;color:var(--text-secondary);line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:hidden;}
 </style>
 </head>
 <body>
@@ -286,6 +294,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
     <div class="nav-item" data-tab="processes"><span class="icon">◎</span>项目跟进<span class="badge" id="badgeProcesses">0</span></div>
     <div class="nav-item" data-tab="loans"><span class="icon">◆</span>放款管理<span class="badge" id="badgeLoans">0</span></div>
     <div class="nav-item" data-tab="journals"><span class="icon">○</span>工作记录</div>
+    <div class="nav-item" data-tab="templates"><span class="icon">▣</span>模板库<span class="badge" id="badgeTemplates">0</span></div>
     <div class="nav-item" data-tab="performance"><span class="icon">◈</span>业绩统计</div>
   </nav>
   <div class="sidebar-footer" id="sidebarStatus" style="flex-direction:column;align-items:flex-start;gap:2px"><div style="display:flex;align-items:center;gap:4px"><span class="dot on"></span> <span id="syncLabel" style="flex:1">系统就绪</span> <button onclick="refreshFromServer()" title="从服务器刷新数据" style="background:none;border:none;color:rgba(255,255,255,0.45);cursor:pointer;font-size:14px;padding:0 4px;line-height:1">↻</button></div><div style="font-size:10px;opacity:0.5" id="syncTime"></div></div>
@@ -305,6 +314,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
       <button class="btn btn-sm" onclick="exportCSV(true)" title="导出当前筛选结果">导出筛选</button>
       <button class="btn btn-sm" onclick="exportCSV()" title="导出全部数据">导出全部</button>
       <button class="btn btn-sm btn-success" onclick="exportAllXLSX()" title="一键导出全部模块为Excel多Sheet文件">📊 全部导出</button>
+      <button class="btn btn-sm" onclick="backupData()" title="将全部数据导出为JSON备份文件（下载到本机）">💾 备份</button>
       <button class="btn btn-primary" id="btnAdd" onclick="addNew()">＋ 新增</button>
     </div>
   </div>
@@ -323,7 +333,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
 'use strict';
 
 /* ===== Constants ===== */
-const APP_VERSION = '20261008_1'; // 更新文件时递增此版本号
+const APP_VERSION = '20261103_1'; // 更新文件时递增此版本号
 const VERSION_KEY = '_app_version';
 const STORAGE_KEY = 'project_db_v3';
 const PW_KEY = 'perf_pw_v1';
@@ -337,6 +347,7 @@ const TEMPLATES = [
   { id: 1, name: '访谈模板', content: '供应商：\n1. 类型：\n2. 结算：\n生产：\n1. 生产基地：工人数量，产线情况，产能，利用率，良率；\n2. 排产、备货：生产周期、原材料、商品备货\n销售：\n1.渠道：招投标：1）；2）市政采购\n2.结算：\n3.大客户：（哪些，合作年限，合作量稳定性）' }
 ];
 const PROGRESS_OPTIONS = ['收资料','写报告','持续跟进','客户意愿不足','业务暂缓','风控暂缓','风控尽调','放款流程','已放款','已结清'];
+const TEMPLATE_CATEGORIES = ['表述模板','汇报结构','流程与文件清单','其他'];
 
 /* ===== Helpers ===== */
 const $ = id => document.getElementById(id);
@@ -372,7 +383,7 @@ function calcAutoRepaid(loanDate, monthlyRepay) {
 /* ===== State ===== */
 let state = {
   currentTab: 'projects',
-  data: { projects:[], processes:[], loans:[], journals:[], performance:{} },
+  data: { projects:[], processes:[], loans:[], journals:[], templates:[], performance:{} },
   editingId: null,
   filters: {},
   perfUnlocked: false,
@@ -389,6 +400,7 @@ function normalizeData(d) {
   d.processes = d.processes||[];
   d.loans = d.loans||[];
   d.journals = d.journals||[];
+  d.templates = d.templates||[];
   d.performance = d.performance||{};
   if (!d._version) d._version = 0;
   return d;
@@ -579,6 +591,7 @@ function updateBadges() {
   const b1 = $('badgeProjects'); if (b1) b1.textContent = state.data.projects.length;
   const b2 = $('badgeProcesses'); if (b2) b2.textContent = state.data.processes.length;
   const b3 = $('badgeLoans'); if (b3) b3.textContent = state.data.loans.length;
+  const b4 = $('badgeTemplates'); if (b4) b4.textContent = state.data.templates.length;
 }
 
 /* ===== Toast ===== */
@@ -601,7 +614,7 @@ function switchTab(tab) {
   document.querySelector('[data-tab="'+tab+'"]').classList.add('active');
   state.currentTab = tab; state.editingId = null; state.filters = {};
   $('searchInput').value = '';
-  const titles = {projects:'项目概况',processes:'项目跟进',loans:'放款管理',journals:'工作记录',performance:'业绩统计'};
+  const titles = {projects:'项目概况',processes:'项目跟进',loans:'放款管理',journals:'工作记录',templates:'模板库',performance:'业绩统计'};
   $('pageTitle').textContent = titles[tab];
   $('btnAdd').style.display = (tab==='performance')?'none':'';
   $('searchInput').style.display = (tab==='performance')?'none':'';
@@ -633,6 +646,7 @@ function render() {
     case 'processes': renderProcesses(area); break;
     case 'loans': renderLoans(area); break;
     case 'journals': renderJournals(area); break;
+    case 'templates': renderTemplates(area); break;
     case 'performance': renderPerformance(area); break;
   }
   setupColumnResize();
@@ -990,6 +1004,58 @@ function renderJournals(area) {
   setTimeout(function(){ var tw=area.querySelector('.table-wrap'); var bw=area.querySelector('.scroll-btn-wrap'); if(tw&&bw) updateScrollButtons(tw,bw); }, 80);
 }
 
+/* ===== Module: Templates (模板库) ===== */
+function renderTemplates(area) {
+  let items = state.data.templates || [];
+  items = applySearch(items, ['title','category','content']);
+  if (state.filters.tplCategory && state.filters.tplCategory!=='all') items = items.filter(i => (i.category||'')===state.filters.tplCategory);
+  items.sort((a,b)=> new Date(b.updatedAt||0)-new Date(a.updatedAt||0));
+  state.filteredItems = items;
+  if (!state.data.templates.length) { area.innerHTML = '<div class="empty-state"><div class="icon">▣</div><p>暂无模板</p><p class="sub">点击右上角「＋ 新增」添加标准化模板</p></div>'; return; }
+  const cats = TEMPLATE_CATEGORIES.slice();
+  let h = '<div class="filter-bar"><span class="filter-label">分类</span><select onchange="setFilter(\'tplCategory\',this.value)"><option value="all">全部</option>';
+  cats.forEach(c => h += '<option value="'+escAttr(c)+'"'+(state.filters.tplCategory===c?' selected':'')+'>'+esc(c)+'</option>');
+  h += '</select></div><div class="tpl-grid">';
+  items.forEach(t => {
+    h += '<div class="tpl-card" data-id="'+escAttr(t.id)+'" data-name="'+escAttr(t.title)+'"><div class="tpl-card-head"><span class="tpl-cat">'+esc(t.category||'其他')+'</span><button class="btn btn-sm tpl-copy" data-id="'+escAttr(t.id)+'" title="复制内容到剪贴板">复制</button></div>';
+    h += '<div class="tpl-title">'+esc(t.title)+'</div>';
+    h += '<div class="tpl-content">'+esc((t.content||'').length>200?(t.content.slice(0,200)+'…'):(t.content||''))+'</div>';
+    h += '</div>';
+  });
+  h += '</div><div class="bottom-summary">共 <strong>'+items.length+'</strong> 条模板</div>';
+  area.innerHTML = h;
+  area.querySelectorAll('.tpl-card').forEach(card => {
+    const id = card.getAttribute('data-id');
+    card.addEventListener('dblclick', () => editTemplate(id));
+    card.addEventListener('contextmenu', (e) => { e.preventDefault(); confirmDelete('template', id, card.getAttribute('data-name')); });
+  });
+  area.querySelectorAll('.tpl-copy').forEach(btn => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); copyTemplate(btn.getAttribute('data-id')); });
+  });
+}
+function copyTemplate(id) {
+  const t = state.data.templates.find(x=>x.id===id); if (!t) return;
+  const txt = t.content||'';
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(()=>toast('已复制模板内容','success'),()=>fallbackCopy(txt));
+  } else { fallbackCopy(txt); }
+}
+function fallbackCopy(txt){ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('已复制模板内容','success');}catch(e){toast('复制失败','error');} document.body.removeChild(ta); }
+function autoCreateLoanFromProcess(proc) {
+  const name = (proc.companyName||'').trim();
+  if (!name) return;
+  if (state.data.loans.some(l => (l.companyName||'').trim() === name)) return; // 已存在该公司放款，避免重复新建
+  state.data.loans.push({
+    id: genId(), companyName: name,
+    amount: proc.loanAmount || '', monthlyRepay: '', deposit: '', depositDate: '', depositAccount: '',
+    repaid: '0', premium: proc.premiumRate || '', loanDate: proc.loanRelease || '', bank: proc.loanBank || '',
+    branch: '', interestRate: '', maturityDate: proc.maturityDate || '', settledDate: '',
+    monthlyFollow: '', postLoanDate: '', riskController: proc.riskController || '', bankManager: '', phone: '', contact: ''
+  });
+  syncPerfFromLoans();
+  toast('进度已为「已放款」，已在放款管理自动新建【'+name+'】', 'success');
+}
+
 /* ===== Module 5: Performance ===== */
 // 从放款管理同步到业绩统计（放款新增/编辑时自动触发）
 function syncPerfFromLoans() {
@@ -1253,7 +1319,7 @@ function showForm(title, type, data={}) {
     +'<div class="form-row form-row-check"><div class="form-group"><label>新客户</label><input type="checkbox" id="f_isNewClient"'+(data.isNewClient?' checked':'')+'></div><div class="form-group"><label>专精特新</label><input type="checkbox" id="f_isSRDI"'+(data.isSRDI?' checked':'')+'></div><div class="form-group"><label>光明区</label><input type="checkbox" id="f_isGuangming"'+(data.isGuangming?' checked':'')+'></div></div>'
     +'<div class="form-row"><div class="form-group"><label>放款银行</label><input id="f_loanBank" value="'+escAttr(data.loanBank||'')+'"></div><div class="form-group"><label>担保费率(%)</label><input id="f_premiumRate" value="'+escAttr(data.premiumRate||'')+'"></div></div>'
     +'<div class="form-row-3"><div class="form-group"><label>报送时间</label><input id="f_emailDate" type="date" value="'+fmtDate(data.emailDate)+'"></div><div class="form-group"><label>尽调时间</label><input id="f_ddDate" type="date" value="'+fmtDate(data.ddDate)+'"></div><div class="form-group"><label>审结时间</label><input id="f_reviewDate" type="date" value="'+fmtDate(data.reviewDate)+'"></div></div>'
-    +'<div class="form-row-3"><div class="form-group"><label>出函时间</label><input id="f_letterDate" type="date" value="'+fmtDate(data.letterDate)+'"></div><div class="form-group"><label>放款日期</label><input id="f_loanRelease" value="'+escAttr(data.loanRelease||'')+'"></div><div class="form-group"><label>到期日</label><input id="f_maturityDate" type="date" value="'+fmtDate(data.maturityDate)+'"></div></div>'
+    +'<div class="form-row-3"><div class="form-group"><label>出函时间</label><input id="f_letterDate" type="date" value="'+fmtDate(data.letterDate)+'"></div><div class="form-group"><label>放款日期</label><input id="f_loanRelease" type="date" value="\'+fmtDate(data.loanRelease)+\'"></div><div class="form-group"><label>到期日</label><input id="f_maturityDate" type="date" value="'+fmtDate(data.maturityDate)+'"></div></div>'
     +'<div class="form-row-3"><div class="form-group"><label>申请金额(万)</label><input id="f_applyAmount" type="number" step="0.01" value="'+fmt(data.applyAmount)+'"></div><div class="form-group"><label>过会金额(万)</label><input id="f_approvedAmount" type="number" step="0.01" value="'+fmt(data.approvedAmount)+'"></div><div class="form-group"><label>放款金额(万)</label><input id="f_loanAmount" type="number" step="0.01" value="'+fmt(data.loanAmount)+'"></div></div>'
     +'<div class="form-row-3"><div class="form-group"><label>担保费收入(万)</label><input id="f_premiumIncome" type="number" step="0.01" value="'+fmt(data.premiumIncome)+'"></div><div class="form-group"></div><div class="form-group"></div></div>';
   } else if (type==='loans') {
@@ -1264,6 +1330,8 @@ function showForm(title, type, data={}) {
     +'<div class="form-row-3"><div class="form-group"><label>利率</label><input id="f_interestRate" value="'+escAttr(data.interestRate||'')+'"></div><div class="form-group"><label>到期日</label><input id="f_maturityDate" type="date" value="'+fmtDate(data.maturityDate)+'"></div><div class="form-group"><label>结清日期</label><input id="f_settledDate" type="date" value="'+fmtDate(data.settledDate||data.maturityDate)+'"></div></div>'
     +'<div class="form-row-3"><div class="form-group"><label>贷后跟进日期</label><input id="f_postLoanDate" type="date" value="'+fmtDate(data.postLoanDate)+'"></div><div class="form-group"><label>风控</label><input id="f_riskController" value="'+escAttr(data.riskController||'')+'"></div><div class="form-group"><label>客户经理</label><input id="f_bankManager" value="'+escAttr(data.bankManager||'')+'"></div></div>'
     +'<div class="form-row"><div class="form-group"><label>电话</label><input id="f_phone" value="'+escAttr(data.phone||'')+'"></div><div class="form-group"><label>联系人</label><input id="f_contact" value="'+escAttr(data.contact||'')+'"></div></div>';
+  } else if (type==='templates') {
+    fields = renderTemplateForm(data);
   } else if (type==='journals') {
     fields = '<div class="form-row"><div class="form-group"><label>日期 *</label><input id="f_date" type="date" value="'+fmtDate(data.date)+'"></div><div class="form-group"><label>客户</label><input id="f_client" value="'+escAttr(data.client||'')+'"></div></div>'
     +'<div class="form-group"><label>事项 *</label><input id="f_matter" value="'+escAttr(data.matter||'')+'"></div>'
@@ -1271,6 +1339,13 @@ function showForm(title, type, data={}) {
   }
   $('formPanel').innerHTML = '<div class="form-header"><h3>'+title+'</h3><button class="btn btn-sm" onclick="closeForm()">✕</button></div><div class="form-body">'+fields+'</div><div class="form-footer"><button class="btn" onclick="closeForm()">取消</button><button class="btn btn-primary" onclick="saveForm(\''+type+'\')">保存</button></div>';
   $('formOverlay').classList.add('show');
+}
+
+function renderTemplateForm(data) {
+  const sel = TEMPLATE_CATEGORIES.map(c => `<option value="${c}"${data.category===c?' selected':''}>${c}</option>`).join('');
+  return `<div class="form-group"><label>模板标题 *</label><input id="f_title" value="${escAttr(data.title||'')}" placeholder="如：投后随访汇报结构"></div>`
+    + `<div class="form-group"><label>分类</label><select id="f_category">${sel}</select></div>`
+    + `<div class="form-group"><label>内容（可粘贴固定表述 / 汇报结构 / 流程及所需文件清单）</label><textarea id="f_content" style="min-height:280px" placeholder="在此填写标准化模板内容…">${esc(data.content||'')}</textarea></div>`;
 }
 
 function insertTemplate(sel, targetId) {
@@ -1303,12 +1378,18 @@ async function saveForm(type) {
     if (!state.editingId) {
       state.data.projects.push({ id:genId(), companyName:obj.companyName, businessModel:'', personnelSite:'', revenueProfit:'', supplyChain:'', keyFinance:'', loanScale:'', financingHistory:'', equityStructure:'', keyPersonnel:'', relatedCompanies:'', notes:'', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() });
     }
+    // 需求1：进度变更为「已放款」时，自动在放款管理新建同名项目（带出可关联字段，其余留空由用户补充）
+    if (obj.progress === '已放款') autoCreateLoanFromProcess(obj);
   } else if (type==='loans') {
     obj = { id:state.editingId||genId(), companyName:g('f_companyName'), amount:g('f_amount'), monthlyRepay:g('f_monthlyRepay'), deposit:g('f_deposit'), depositDate:g('f_depositDate'), depositAccount:g('f_depositAccount'), repaid:g('f_repaid'), premium:g('f_premium'), loanDate:g('f_loanDate'), bank:g('f_bank'), branch:g('f_branch'), interestRate:g('f_interestRate'), maturityDate:g('f_maturityDate'), settledDate:g('f_settledDate'), monthlyFollow:g('f_monthlyFollow'), postLoanDate:g('f_postLoanDate'), riskController:g('f_riskController'), bankManager:g('f_bankManager'), phone:g('f_phone'), contact:g('f_contact') };
     if (!obj.companyName.trim()) { toast('请输入公司名称','error'); return; }
     state.data.loans = state.editingId ? state.data.loans.map(x=>x.id===state.editingId?obj:x) : [...state.data.loans, obj];
     // 自动同步到业绩统计
     syncPerfFromLoans();
+  } else if (type==='templates') {
+    obj = { id:state.editingId||genId(), title:g('f_title'), category:g('f_category'), content:g('f_content'), createdAt:state.editingId?(state.data.templates.find(x=>x.id===state.editingId)?.createdAt||new Date().toISOString()):new Date().toISOString(), updatedAt:new Date().toISOString() };
+    if (!obj.title.trim()) { toast('请输入模板标题','error'); return; }
+    state.data.templates = state.editingId ? state.data.templates.map(x=>x.id===state.editingId?obj:x) : [...state.data.templates, obj];
   } else if (type==='journals') {
     obj = { id:state.editingId||genId(), date:g('f_date'), matter:g('f_matter'), client:g('f_client'), bank:g('f_bank'), notes:g('f_notes') };
     if (!obj.matter.trim()) { toast('请输入事项','error'); return; }
@@ -1326,8 +1407,8 @@ async function saveForm(type) {
 }
 
 /* ===== Edit/Delete Helpers ===== */
-['Project','Process','Loan','Journal'].forEach((m,i) => {
-  const types = ['projects','processes','loans','journals'];
+['Project','Process','Loan','Journal','Template'].forEach((m,i) => {
+  const types = ['projects','processes','loans','journals','templates'];
   window['edit'+m] = function(id) { state.editingId = id; const p = state.data[types[i]].find(x=>x.id===id)||{}; showForm('编辑',types[i],p); };
   window['delete'+m] = function(id) { if(!confirm('确认删除？此操作不可恢复。'))return; state.data[types[i]] = state.data[types[i]].filter(x=>x.id!==id); saveData(); toast('已删除','success'); };
 });
@@ -1352,7 +1433,7 @@ window.confirmDelete = function(type, id, name) {
 function addNew() {
   try {
     state.editingId = null;
-    const titles = {projects:'新增项目',processes:'新增项目跟进',loans:'新增放款',journals:'新增记录'};
+    const titles = {projects:'新增项目',processes:'新增项目跟进',loans:'新增放款',journals:'新增记录',templates:'新增模板'};
     showForm(titles[state.currentTab]||'新增', state.currentTab, {});
   } catch(e) {
     console.error('[addNew] 新增失败:', e);
@@ -1370,7 +1451,8 @@ function exportAllXLSX() {
     { name:'项目概况', hdr:['公司名称','主营及模式','人员场地','收入利润','供产销','关键财务','贷款规模','融资历程','股权结构','核心人员','关联企业','备注'], keys:['companyName','businessModel','personnelSite','revenueProfit','supplyChain','keyFinance','loanScale','financingHistory','equityStructure','keyPersonnel','relatedCompanies','notes'], items:state.data.projects },
     { name:'项目跟进', hdr:['公司名称','年份','拜访时间','进度','主跟风控','报风控','尽调','审结','上会','签合同','报银行','放款'], keys:['companyName','year','visitDate','progress','riskController','emailDate','ddDate','reviewDate','committeeDate','contractDate','bankReport','loanRelease'], items:state.data.processes },
     { name:'放款管理', hdr:['公司名称','金额(万)','月还(万)','保证金比例(%)','保证金(万)','已还(万)','敞口(万)','担保费率','放款时间','银行','支行','利率','到期日','结清日期','风控','客户经理','联系人'], keys:['companyName','amount','monthlyRepay','deposit','','repaid','','premium','loanDate','bank','branch','interestRate','maturityDate','settledDate','riskController','bankManager','contact'], items:state.data.loans },
-    { name:'工作记录', hdr:['日期','事项','客户','银行','备注'], keys:['date','matter','client','bank','notes'], items:state.data.journals }
+    { name:'工作记录', hdr:['日期','事项','客户','银行','备注'], keys:['date','matter','client','bank','notes'], items:state.data.journals },
+    { name:'模板库', hdr:['标题','分类','内容','更新时间'], keys:['title','category','content','updatedAt'], items:state.data.templates }
   ];
 
   // 生成 Excel XML (Microsoft XML Spreadsheet 2003 格式)
@@ -1470,6 +1552,7 @@ function exportCSV(filtered) {
   else if (t==='processes') { hdr=['公司名称','拜访时间','进度','项目来源','归属渠道','风控经理','新客户','专精特新','光明区','放款银行','报送时间','尽调时间','审结时间','出函时间','放款日期','到期日','申请金额','过会金额','放款金额','担保费率','担保费收入','报银行']; keys=['companyName','visitDate','progress','projectSource','channel','riskController','isNewClient','isSRDI','isGuangming','loanBank','emailDate','ddDate','reviewDate','letterDate','loanRelease','maturityDate','applyAmount','approvedAmount','loanAmount','premiumRate','premiumIncome','bankReport']; items=filtered?state.filteredItems:state.data.processes; }
   else if (t==='loans') { hdr=['公司名称','金额(万)','月还(万)','保证金比例(%)','保证金(万)','已还(万)','敞口(万)','担保费率','放款时间','银行','支行','利率','到期日','结清日期','还款日','风控','客户经理','联系人']; keys=['companyName','amount','monthlyRepay','deposit','','repaid','','premium','loanDate','bank','branch','interestRate','maturityDate','settledDate','repayDate','riskController','bankManager','contact']; items=filtered?state.filteredItems:state.data.loans; }
   else if (t==='journals') { hdr=['日期','事项','客户','银行','备注']; keys=['date','matter','client','bank','notes']; items=filtered?state.filteredItems:state.data.journals; }
+  else if (t==='templates') { hdr=['标题','分类','内容','更新时间']; keys:['title','category','content','updatedAt']; items=filtered?state.filteredItems:state.data.templates; }
   else { toast('此模块暂不支持Excel导出','error'); return; }
   let csv = '\uFEFF'+hdr.join(',')+'\n';
   items.forEach((item,i) => {
@@ -1482,6 +1565,38 @@ function exportCSV(filtered) {
   const b = new Blob([csv],{type:'text/csv;charset=utf-8'});
   const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download=t+'_'+(filtered?'筛选_':'')+new Date().toISOString().slice(0,10)+'.csv'; a.click();
   toast((filtered?'筛选结果已导出':'全部数据已导出'),'success');
+}
+
+/* ===== 数据备份（一键导出 JSON / 每周五 17:20 自动备份） ===== */
+function backupData() {
+  try {
+    const payload = JSON.stringify(state.data, null, 2);
+    const blob = new Blob([payload], {type:'application/json'});
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    a.href = URL.createObjectURL(blob);
+    a.download = '项目信息库_备份_'+ts+'.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('✅ 已导出数据备份（JSON）','success');
+  } catch(e) { console.error(e); toast('备份失败：'+(e&&e.message?e.message:e),'error'); }
+}
+function setupAutoBackup() {
+  const WK = 'auto_backup_week_';
+  function weekKey(d){ const jan=new Date(d.getFullYear(),0,1); return d.getFullYear()+'-W'+Math.ceil((((d-jan)/86400000)+jan.getDay()+1)/7); }
+  function check(){
+    const now=new Date();
+    if (now.getDay()!==5) return; // 仅周五
+    const mins=now.getHours()*60+now.getMinutes();
+    if (mins<17*60+20 || mins>17*60+25) return; // 17:20–17:25 窗口
+    const wk=weekKey(now);
+    if (localStorage.getItem(WK+wk)) return; // 本周已备份
+    localStorage.setItem(WK+wk, new Date().toISOString());
+    backupData();
+    toast('🗓 周五定时备份已自动执行','info');
+  }
+  setInterval(check, 60000);
+  check();
 }
 
 /* ===== Keyboard ===== */
@@ -1517,6 +1632,8 @@ $('detailOverlay')?.addEventListener('click', function(e) { if (e.target===this)
   setInterval(() => {
     if (!document.hidden) refreshFromServer();
   }, 30000);
+
+  setupAutoBackup();
 })();
 
 /* 横向滑动 */
