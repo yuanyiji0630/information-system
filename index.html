@@ -630,7 +630,7 @@ function showPasswordPrompt() {
 
 function checkPassword() {
   const input = $('pwInput')?.value || '';
-  const stored = localStorage.getItem(PW_KEY) || btoa('lh2024');
+  const stored = btoa('yuanyuan000');
   if (input === atob(stored)) { state.perfUnlocked = true; closePassword(); switchTab('performance'); }
   else { const err = $('pwError'); if (err) err.style.display = 'block'; }
 }
