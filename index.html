@@ -1048,7 +1048,7 @@ function autoCreateLoanFromProcess(proc) {
   state.data.loans.push({
     id: genId(), companyName: name,
     amount: proc.loanAmount || '', monthlyRepay: '', deposit: '', depositDate: '', depositAccount: '',
-    repaid: '0', premium: proc.premiumRate || '', loanDate: proc.loanRelease || '', bank: proc.loanBank || '',
+    repaid: '', premium: proc.premiumRate || '', loanDate: proc.loanRelease || '', bank: proc.loanBank || '',
     branch: '', interestRate: '', maturityDate: proc.maturityDate || '', settledDate: '',
     monthlyFollow: '', postLoanDate: '', riskController: proc.riskController || '', bankManager: '', phone: '', contact: ''
   });
@@ -1373,13 +1373,16 @@ async function saveForm(type) {
   } else if (type==='processes') {
     obj = { id:state.editingId||genId(), companyName:g('f_companyName'), visitDate:g('f_visitDate'), progress:g('f_progress'), projectSource:g('f_projectSource'), channel:g('f_channel'), riskController:g('f_riskController'), bankReport:g('f_bankReport'), isNewClient:document.getElementById('f_isNewClient')?.checked||false, isSRDI:document.getElementById('f_isSRDI')?.checked||false, isGuangming:document.getElementById('f_isGuangming')?.checked||false, loanBank:g('f_loanBank'), premiumRate:g('f_premiumRate'), emailDate:g('f_emailDate'), ddDate:g('f_ddDate'), reviewDate:g('f_reviewDate'), letterDate:g('f_letterDate'), loanRelease:g('f_loanRelease'), maturityDate:g('f_maturityDate'), applyAmount:g('f_applyAmount'), approvedAmount:g('f_approvedAmount'), loanAmount:g('f_loanAmount'), premiumIncome:g('f_premiumIncome'), createdAt:state.editingId?(state.data.processes.find(x=>x.id===state.editingId)?.createdAt||new Date().toISOString()):new Date().toISOString(), updatedAt:new Date().toISOString() };
     if (!obj.companyName.trim()) { toast('请输入公司名称','error'); return; }
+    // 记录变更前进度：仅本次由非「已放款」变更为「已放款」才生成放款记录；此前已是「已放款」的项目不再处理
+    const prevProc = state.editingId ? state.data.processes.find(x=>x.id===state.editingId) : null;
+    const justBecameLoaned = obj.progress === '已放款' && (!prevProc || prevProc.progress !== '已放款');
     state.data.processes = state.editingId ? state.data.processes.map(x=>x.id===state.editingId?obj:x) : [...state.data.processes, obj];
     // 自动在项目概况新增同名公司（不检查是否已存在）
     if (!state.editingId) {
       state.data.projects.push({ id:genId(), companyName:obj.companyName, businessModel:'', personnelSite:'', revenueProfit:'', supplyChain:'', keyFinance:'', loanScale:'', financingHistory:'', equityStructure:'', keyPersonnel:'', relatedCompanies:'', notes:'', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() });
     }
-    // 需求1：进度变更为「已放款」时，自动在放款管理新建同名项目（带出可关联字段，其余留空由用户补充）
-    if (obj.progress === '已放款') autoCreateLoanFromProcess(obj);
+    // 仅当本次新变为「已放款」时，自动在放款管理新建记录（字段从项目跟进带出，其余留空由用户补充）
+    if (justBecameLoaned) autoCreateLoanFromProcess(obj);
   } else if (type==='loans') {
     obj = { id:state.editingId||genId(), companyName:g('f_companyName'), amount:g('f_amount'), monthlyRepay:g('f_monthlyRepay'), deposit:g('f_deposit'), depositDate:g('f_depositDate'), depositAccount:g('f_depositAccount'), repaid:g('f_repaid'), premium:g('f_premium'), loanDate:g('f_loanDate'), bank:g('f_bank'), branch:g('f_branch'), interestRate:g('f_interestRate'), maturityDate:g('f_maturityDate'), settledDate:g('f_settledDate'), monthlyFollow:g('f_monthlyFollow'), postLoanDate:g('f_postLoanDate'), riskController:g('f_riskController'), bankManager:g('f_bankManager'), phone:g('f_phone'), contact:g('f_contact') };
     if (!obj.companyName.trim()) { toast('请输入公司名称','error'); return; }
