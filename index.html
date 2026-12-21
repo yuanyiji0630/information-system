@@ -1044,9 +1044,10 @@ function fallbackCopy(txt){ const ta=document.createElement('textarea'); ta.valu
 function autoCreateLoanFromProcess(proc) {
   const name = (proc.companyName||'').trim();
   if (!name) return;
-  if (state.data.loans.some(l => (l.companyName||'').trim() === name)) return; // 已存在该公司放款，避免重复新建
+  // 按「来源项目跟进ID」判重：同一条跟进只自动生成一次；同一公司不同批次（不同跟进记录）可各自生成
+  if (proc.id && state.data.loans.some(l => l.sourceProcessId === proc.id)) return;
   state.data.loans.push({
-    id: genId(), companyName: name,
+    id: genId(), companyName: name, sourceProcessId: proc.id || '',
     amount: proc.loanAmount || '', monthlyRepay: '', deposit: '', depositDate: '', depositAccount: '',
     repaid: '', premium: proc.premiumRate || '', loanDate: proc.loanRelease || '', bank: proc.loanBank || '',
     branch: '', interestRate: '', maturityDate: proc.maturityDate || '', settledDate: '',
